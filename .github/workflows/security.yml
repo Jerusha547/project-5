@@ -1,0 +1,94 @@
+name: AI Security Gates
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+
+  gate-1-bandit:
+    name: Gate 1 - Bandit SAST
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Bandit
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit
+
+      - name: Run Bandit security scan
+        run: |
+          bandit -r . -ll -iii
+
+
+  gate-2-safety:
+    name: Gate 2 - Safety Dependency Scan
+    needs: gate-1-bandit
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Safety
+        run: |
+          python -m pip install --upgrade pip
+          pip install safety
+
+      - name: Run Safety dependency scan
+        run: |
+          safety check -r requirements.txt
+
+
+  gate-3-gitleaks:
+    name: Gate 3 - Gitleaks Secret Detection
+    needs: gate-2-safety
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
+  gate-4-prompt-scanner:
+    name: Gate 4 - Custom Prompt Injection Scanner
+    needs: gate-3-gitleaks
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run custom prompt injection scanner
+        run: |
+          python inject_scanner.py
